@@ -573,10 +573,10 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _launch_tui(self) -> None:
         for cmd in (
+            ['kitty', '/usr/local/bin/ff-tui'],
+            ['foot', '/usr/local/bin/ff-tui'],
             ['gnome-terminal', '--', '/usr/local/bin/ff-tui'],
             ['ptyxis', '-e', '/usr/local/bin/ff-tui'],
-            ['blackbox-terminal', '-e', '/usr/local/bin/ff-tui'],
-            ['kgx', '-e', '/usr/local/bin/ff-tui'],
             ['x-terminal-emulator', '-e', '/usr/local/bin/ff-tui'],
         ):
             try:

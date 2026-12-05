@@ -518,8 +518,8 @@ def set_hybrid_topology(mode: str | None = None, high_load: bool = False) -> Non
         if c in p_set:
             c3_disable = f'{cpu_dir}/cpuidle/state3/disable'
             if os.path.exists(c3_disable):
-                write_if_changed(c3_disable, '1' if (not on_bat and not is_max_bat) else '0')
-            p_min = _clamp_cpu_freq(cpu_dir, 400000 if (on_bat and not high_load) else 800000)
+                write_if_changed(c3_disable, '1' if is_extreme else '0')
+            p_min = _clamp_cpu_freq(cpu_dir, 800000 if is_extreme else 400000)
             p_max = _clamp_cpu_freq(cpu_dir, p_cap)
             write_if_changed(f'{cpu_dir}/cpufreq/scaling_min_freq', str(p_min))
             write_if_changed(f'{cpu_dir}/cpufreq/scaling_max_freq', str(p_max))

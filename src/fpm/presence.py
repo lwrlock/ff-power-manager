@@ -436,6 +436,11 @@ class PresenceController:
             self.is_dimmed = False
 
     def _set_dimming(self, dim: bool) -> None:
+        if os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
+            dim_bin = '/home/furkan/.local/bin/ff-oled-dim'
+            if os.path.exists(dim_bin):
+                subprocess.Popen([dim_bin, 'dim' if dim else 'restore'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return
         if not dim:
             self._overlay.hide_now()
         try:

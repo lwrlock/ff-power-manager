@@ -472,8 +472,12 @@ def run_watcher(poll_interval: float = 2.0, grace_period: float = 5.0) -> None:
 
         if on_bat:
             # Dynamic Responsiveness on Battery: keep all cores online for C6/C10 power-gating
-            # and burst into battery_boost on sustained load or detected workloads.
-            is_high_load = (heavy is not None) or (cpu_usage >= 65.0)
+            # and burst into battery_boost only on known heavy apps or sustained >=65% CPU load.
+            raw_cpu_high = cpu_usage >= 65.0
+            streak = getattr(run_watcher, '_high_streak', 0)
+            streak = (streak + 1) if raw_cpu_high else 0
+            run_watcher._high_streak = streak
+            is_high_load = (heavy is not None) or (streak >= 2)
 
             if is_high_load:
                 last_high_load_time = now
