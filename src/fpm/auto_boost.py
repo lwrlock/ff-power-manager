@@ -234,7 +234,7 @@ def find_heavy_process(cpu_usage: float = 0.0) -> str | None:
                     continue
                 if name in HEAVY_PROCESSES or name in KNOWN_GAMES:
                     return name
-                if name in IDLE_AWARE_HEAVY_PROCESSES and cpu_usage >= 10.0:
+                if name in IDLE_AWARE_HEAVY_PROCESSES and cpu_usage >= 40.0:
                     return name
                 # Windows games running via Wine/Proton (.exe or truncated to 15 chars e.g. .e)
                 if name.endswith('.exe') or name.endswith('.e') or '.exe' in name:
@@ -473,7 +473,7 @@ def run_watcher(poll_interval: float = 2.0, grace_period: float = 5.0) -> None:
         if on_bat:
             # Dynamic Responsiveness on Battery: keep all cores online for C6/C10 power-gating
             # and burst into battery_boost on sustained load or detected workloads.
-            is_high_load = (heavy is not None) or (cpu_usage >= 30.0)
+            is_high_load = (heavy is not None) or (cpu_usage >= 65.0)
 
             if is_high_load:
                 last_high_load_time = now

@@ -24,7 +24,7 @@ DEFAULT_CONFIG = {
         'turbo': True,
         'wifi_power_save': False,
         'nvme_runtime_pm': 'auto',
-        'gpu_runtime_pm': 'on',
+        'gpu_runtime_pm': 'auto',
         'pcie_aspm': 'powersupersave',
         'usb_autosuspend': 'auto',
         'audio_powersave': 'on',
