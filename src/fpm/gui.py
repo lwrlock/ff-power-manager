@@ -648,7 +648,7 @@ class MainWindow(Adw.ApplicationWindow):
             ('Auto Balanced', 'auto'),
             ('Max Battery', 'max_battery'),
             ('Cool & Quiet', 'cool_quiet'),
-            ('Extreme', 'extreme_performance'),
+            ('Boost (EC-Safe)', 'extreme_performance'),
         ]:
             b = Gtk.Button(label=label)
             b.add_css_class('profile-pill')

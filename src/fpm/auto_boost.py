@@ -540,11 +540,11 @@ def run_watcher(poll_interval: float = 2.0, grace_period: float = 5.0) -> None:
                     boosted = True
                     cfg = load_config()
                     sys.stdout.write(
-                        f"Auto Dynamic Boost: Activated by '{heavy}'. Engaging 'extreme_performance' mode.\n"
+                        f"Auto Dynamic Boost: Activated by '{heavy}'. Engaging EC-safe 'ac' boost mode.\n"
                     )
                     sys.stdout.flush()
                     try:
-                        apply('extreme_performance', cfg)
+                        apply('ac', cfg)
                     except Exception as exc:
                         sys.stderr.write(f"Failed to engage boost: {exc}\n")
             else:
