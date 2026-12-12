@@ -62,55 +62,55 @@ DEFAULT_PRESENCE = {
 
 COSMIC_CSS = b"""
 window, window.background, AdwApplicationWindow {
-    background-color: #070312;
-    color: #f5f3ff;
+    background-color: #000000;
+    color: #f1f5f9;
 }
 headerbar, AdwHeaderBar {
-    background: rgba(10, 6, 24, 0.80);
-    border-bottom: 1px solid rgba(167, 139, 250, 0.18);
-    color: #f5f3ff;
+    background: rgba(0, 0, 0, 0.84);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    color: #f8fafc;
 }
 scrolledwindow, viewport, clamp {
     background: transparent;
 }
 .bento-card {
-    background: rgba(15, 10, 34, 0.93);
-    border: 1px solid rgba(167, 139, 250, 0.24);
-    border-radius: 18px;
+    background: rgba(6, 7, 10, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 16px;
     padding: 16px 18px;
 }
 .bento-card-accent {
-    background: rgba(24, 14, 52, 0.94);
-    border: 1px solid rgba(192, 132, 252, 0.36);
-    border-radius: 18px;
+    background: rgba(10, 12, 17, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 16px;
     padding: 16px 18px;
 }
 .hero-card {
-    background: rgba(16, 11, 36, 0.94);
-    border: 1px solid rgba(167, 139, 250, 0.26);
-    border-radius: 16px;
+    background: rgba(6, 7, 10, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 14px;
     padding: 14px 16px;
 }
 .hero-label {
     font-size: 10.5px;
     font-weight: 700;
-    color: #a78bfa;
+    color: #94a3b8;
     letter-spacing: 0.7px;
 }
 .hero-value {
     font-size: 24px;
     font-weight: 800;
-    color: #e0f2fe;
+    color: #f8fafc;
 }
 .hero-value-warm {
     font-size: 24px;
     font-weight: 800;
-    color: #f9a8d4;
+    color: #fbbf24;
 }
 .hero-value-green {
     font-size: 24px;
     font-weight: 800;
-    color: #6ee7b7;
+    color: #34d399;
 }
 .hero-sub {
     font-size: 11.5px;
@@ -119,7 +119,7 @@ scrolledwindow, viewport, clamp {
 .section-title {
     font-size: 14px;
     font-weight: 700;
-    color: #f5f3ff;
+    color: #f8fafc;
 }
 .section-sub {
     font-size: 11.5px;
@@ -136,11 +136,11 @@ scrolledwindow, viewport, clamp {
 }
 .ctrl-row {
     padding: 6px 0px;
-    border-bottom: 1px solid rgba(167, 139, 250, 0.10);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 .floating-dock {
-    background: rgba(14, 9, 32, 0.95);
-    border: 1px solid rgba(192, 132, 252, 0.38);
+    background: rgba(4, 5, 8, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 9999px;
     padding: 6px 10px;
     margin-bottom: 12px;
@@ -150,63 +150,73 @@ scrolledwindow, viewport, clamp {
     padding: 6px 13px;
     font-size: 12.5px;
     font-weight: 600;
-    color: #cbd5e1;
+    color: #94a3b8;
     background: transparent;
 }
 .dock-tab:hover {
-    background: rgba(139, 92, 246, 0.22);
+    background: rgba(255, 255, 255, 0.08);
     color: #ffffff;
 }
 .dock-tab:checked {
-    background: linear-gradient(135deg, #7c3aed, #0284c7);
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.20);
     color: #ffffff;
 }
 .dock-handle {
-    background: rgba(192, 132, 252, 0.50);
+    background: rgba(255, 255, 255, 0.24);
     border-radius: 9999px;
     min-width: 56px;
     min-height: 4px;
     margin-bottom: 6px;
 }
 .badge-active {
-    background-color: rgba(16, 185, 129, 0.22);
+    background-color: rgba(16, 185, 129, 0.16);
     color: #6ee7b7;
-    border: 1px solid rgba(52, 211, 153, 0.35);
+    border: 1px solid rgba(52, 211, 153, 0.28);
     border-radius: 9999px;
     padding: 3px 10px;
     font-size: 11px;
     font-weight: 700;
 }
 .badge-standby {
-    background-color: rgba(245, 158, 11, 0.22);
+    background-color: rgba(245, 158, 11, 0.16);
     color: #fcd34d;
-    border: 1px solid rgba(251, 191, 36, 0.35);
+    border: 1px solid rgba(251, 191, 36, 0.28);
     border-radius: 9999px;
     padding: 3px 10px;
     font-size: 11px;
     font-weight: 700;
 }
 .badge-disabled {
-    background-color: rgba(148, 163, 184, 0.16);
+    background-color: rgba(148, 163, 184, 0.12);
     color: #cbd5e1;
     border-radius: 9999px;
     padding: 3px 10px;
     font-size: 11px;
 }
-.pill-btn {
+.pill-btn, button.suggested-action {
     border-radius: 9999px;
     padding: 6px 14px;
     font-weight: 600;
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.20);
+    color: #f8fafc;
+    background-image: none;
+}
+.pill-btn:hover, button.suggested-action:hover {
+    background: rgba(255, 255, 255, 0.18);
 }
 .profile-pill {
     border-radius: 9999px;
     padding: 6px 13px;
     font-weight: 600;
-    background: rgba(139, 92, 246, 0.16);
-    border: 1px solid rgba(167, 139, 250, 0.28);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #e2e8f0;
 }
 .profile-pill:hover {
-    background: rgba(139, 92, 246, 0.32);
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
 }
 """
 
@@ -338,7 +348,7 @@ class MainWindow(Adw.ApplicationWindow):
         tui_btn.connect('clicked', lambda *_: self._launch_tui())
         header.pack_start(tui_btn)
 
-        fx_btn = Gtk.ToggleButton(label='Space FX', active=True, tooltip_text='Toggle cosmic space background')
+        fx_btn = Gtk.ToggleButton(label='Stars', active=True, tooltip_text='Toggle subtle OLED starfield background')
         fx_btn.add_css_class('flat')
         fx_btn.connect('toggled', lambda btn: self.backdrop.set_enabled(btn.get_active()))
         header.pack_start(fx_btn)
@@ -636,7 +646,7 @@ class MainWindow(Adw.ApplicationWindow):
         # Row 2: 2-Column Asymmetric Bento (Chart & Quick Profiles | ToF Radar & Hardware Specs)
         split = Gtk.Grid(column_spacing=14, row_spacing=14, column_homogeneous=True, hexpand=True)
 
-        left_card = self._card('Live Power & Thermal Telemetry', 'Cyan: System Watts • Dashed Pink: CPU Package °C', accent=True)
+        left_card = self._card('Live Power & Thermal Telemetry', 'Ice Blue: System Watts • Dashed Amber: CPU Package °C', accent=True)
         self.chart = TelemetrySparklineChart()
         left_card.append(self.chart)
 
