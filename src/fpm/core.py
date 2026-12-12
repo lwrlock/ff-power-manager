@@ -29,6 +29,10 @@ DEFAULT_CONFIG = {
         'usb_autosuspend': 'auto',
         'audio_powersave': 'on',
         'hwp_dynamic_boost': 'on',
+        'rapl_pl1_w': 'system',
+        'rapl_pl2_w': 'system',
+        'igpu_max_mhz': 'system',
+        'uncore_max_ghz': 'system',
     },
     'ac': {
         'gnome_profile': 'balanced',
@@ -41,6 +45,10 @@ DEFAULT_CONFIG = {
         'usb_autosuspend': 'auto',
         'audio_powersave': 'on',
         'hwp_dynamic_boost': 'on',
+        'rapl_pl1_w': 'system',
+        'rapl_pl2_w': 'system',
+        'igpu_max_mhz': 'system',
+        'uncore_max_ghz': 'system',
     },
 }
 
@@ -61,6 +69,10 @@ ALLOWED = {
     'usb_autosuspend': {'auto', 'system'},
     'audio_powersave': {'on', 'off', 'system'},
     'hwp_dynamic_boost': {'on', 'off', 'system'},
+    'rapl_pl1_w': {'system', '10', '12', '15', '20', '28', '38', '48'},
+    'rapl_pl2_w': {'system', '18', '20', '25', '35', '52', '65'},
+    'igpu_max_mhz': {'system', '800', '1000', '1200', '1600', '2350'},
+    'uncore_max_ghz': {'system', '1.8', '2.0', '2.6', '3.4', '3.8', '4.0'},
 }
 
 PRESETS = {
@@ -979,6 +991,27 @@ def apply(mode: str, cfg: dict | None = None) -> None:
     set_audio(s['audio_powersave'])
     apply_kernel_tunings(base_mode)
     set_rapl_limits(mode)
+    # Apply explicit user overrides for RAPL PL1/PL2, iGPU max, and Uncore max when not 'system'
+    pl1_ov = str(s.get('rapl_pl1_w', 'system'))
+    pl2_ov = str(s.get('rapl_pl2_w', 'system'))
+    if pl1_ov.isdigit() or pl2_ov.isdigit():
+        for d in pathlib.Path('/sys/class/powercap/intel-rapl').glob('intel-rapl:*'):
+            if pl1_ov.isdigit() and (d / 'constraint_0_power_limit_uw').exists():
+                write_if_changed(d / 'constraint_0_power_limit_uw', str(int(pl1_ov) * 1000000))
+            if pl2_ov.isdigit() and (d / 'constraint_1_power_limit_uw').exists():
+                write_if_changed(d / 'constraint_1_power_limit_uw', str(int(pl2_ov) * 1000000))
+    igpu_ov = str(s.get('igpu_max_mhz', 'system'))
+    if igpu_ov.isdigit():
+        for xf in glob.glob('/sys/class/drm/card*/device/tile*/gt*/freq0/max_freq'):
+            write_if_changed(xf, igpu_ov)
+    unc_ov = str(s.get('uncore_max_ghz', 'system'))
+    if unc_ov != 'system':
+        try:
+            khz = str(int(round(float(unc_ov) * 1000000)))
+            for um in glob.glob('/sys/devices/system/cpu/intel_uncore_frequency/*/max_freq_khz'):
+                write_if_changed(um, khz)
+        except Exception:
+            pass
     optimize_sd_card()
     optimize_desktop_responsiveness()
     pin_interactive_irqs()
@@ -1584,6 +1617,29 @@ def status_snapshot() -> dict:
     ifaces = wifi_ifaces()
     if ifaces:
         wifi = wifi_ps_current(ifaces[0])
+    rapl_str = '—'
+    try:
+        c0 = read_text('/sys/class/powercap/intel-rapl/intel-rapl:0/constraint_0_power_limit_uw')
+        c1 = read_text('/sys/class/powercap/intel-rapl/intel-rapl:0/constraint_1_power_limit_uw')
+        if c0 and c1:
+            rapl_str = f"{int(c0)//1000000}W / {int(c1)//1000000}W"
+    except Exception:
+        pass
+    cpu_max_str = '—'
+    try:
+        cm = read_text('/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq')
+        if cm:
+            cpu_max_str = f"{int(cm)/1e6:.2f} GHz"
+    except Exception:
+        pass
+    unc_str = '—'
+    try:
+        umin = read_text('/sys/devices/system/cpu/intel_uncore_frequency/package_00_die_00/min_freq_khz')
+        umax = read_text('/sys/devices/system/cpu/intel_uncore_frequency/package_00_die_00/max_freq_khz')
+        if umin and umax:
+            unc_str = f"{int(umin)/1e6:.1f}–{int(umax)/1e6:.1f} GHz"
+    except Exception:
+        pass
     return {
         'mode': mode,
         'watts': power_now_watts(),
@@ -1592,6 +1648,10 @@ def status_snapshot() -> dict:
         'gnome_profile': command_output(['/usr/bin/powerprofilesctl', 'get']),
         'epp': epp,
         'cpu_topology': cpu_topology_current(),
+        'rapl_caps': rapl_str,
+        'cpu_max_freq': cpu_max_str,
+        'uncore_range': unc_str,
+        'kernel_ver': os.uname().release,
         'turbo': None if turbo_raw is None else turbo_raw == '0',
         'hwp_dynamic_boost': hwp,
         'wifi_power_save': wifi,

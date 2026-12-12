@@ -24,9 +24,12 @@ from .core import (
     RUN_DIR,
     SENSOR_CONFIG_PATH,
     _run_helper,
+    apply as apply_policy,
+    current_refresh_rate,
     dgpu_zombie_report,
     load_config,
     load_sensor_config,
+    on_battery_from_sysfs,
     save_and_apply_config,
     save_config,
     save_sensor_config,
@@ -63,49 +66,52 @@ DEFAULT_PRESENCE = {
 COSMIC_CSS = b"""
 window, window.background, AdwApplicationWindow {
     background-color: #000000;
-    color: #f1f5f9;
+    color: #cbd5e1;
 }
 headerbar, AdwHeaderBar {
-    background: rgba(0, 0, 0, 0.84);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    color: #f8fafc;
+    background: rgba(2, 4, 10, 0.80);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.10);
+    color: #cbd5e1;
 }
 scrolledwindow, viewport, clamp {
     background: transparent;
 }
 .bento-card {
-    background: rgba(5, 7, 13, 0.76);
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(5, 8, 16, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
     border-radius: 16px;
     padding: 16px 18px;
 }
 .bento-card-accent {
-    background: rgba(8, 11, 20, 0.80);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(8, 12, 24, 0.76);
+    border: 1px solid rgba(125, 211, 252, 0.18);
+    box-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.08);
     border-radius: 16px;
     padding: 16px 18px;
 }
 .hero-card {
-    background: rgba(5, 7, 13, 0.78);
-    border: 1px solid rgba(255, 255, 255, 0.10);
+    background: rgba(5, 8, 16, 0.74);
+    border: 1px solid rgba(148, 163, 184, 0.13);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
     border-radius: 14px;
     padding: 14px 16px;
 }
 .hero-label {
     font-size: 10.5px;
     font-weight: 700;
-    color: #94a3b8;
+    color: #8896a8;
     letter-spacing: 0.7px;
 }
 .hero-value {
     font-size: 24px;
     font-weight: 800;
-    color: #f8fafc;
+    color: #cfd8e3;
 }
 .hero-value-warm {
     font-size: 24px;
     font-weight: 800;
-    color: #fbbf24;
+    color: #eab308;
 }
 .hero-value-green {
     font-size: 24px;
@@ -114,33 +120,34 @@ scrolledwindow, viewport, clamp {
 }
 .hero-sub {
     font-size: 11.5px;
-    color: #94a3b8;
+    color: #7c899b;
 }
 .section-title {
     font-size: 14px;
     font-weight: 700;
-    color: #f8fafc;
+    color: #d1dae6;
 }
 .section-sub {
     font-size: 11.5px;
-    color: #94a3b8;
+    color: #7e8b9e;
 }
 .kv-key {
     font-size: 11.5px;
-    color: #94a3b8;
+    color: #8896a8;
 }
 .kv-val {
     font-size: 12.5px;
     font-weight: 600;
-    color: #f1f5f9;
+    color: #cbd5e1;
 }
 .ctrl-row {
     padding: 6px 0px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.08);
 }
 .floating-dock {
-    background: rgba(4, 5, 8, 0.92);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(3, 5, 11, 0.90);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     border-radius: 9999px;
     padding: 6px 10px;
     margin-bottom: 12px;
@@ -150,27 +157,27 @@ scrolledwindow, viewport, clamp {
     padding: 6px 13px;
     font-size: 12.5px;
     font-weight: 600;
-    color: #94a3b8;
+    color: #8896a8;
     background: transparent;
 }
 .dock-tab:hover {
     background: rgba(255, 255, 255, 0.08);
-    color: #ffffff;
+    color: #d8e1ec;
 }
 .dock-tab:checked {
-    background: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.20);
-    color: #ffffff;
+    background: rgba(125, 211, 252, 0.14);
+    border: 1px solid rgba(125, 211, 252, 0.28);
+    color: #dbe6f2;
 }
 .dock-handle {
-    background: rgba(255, 255, 255, 0.24);
+    background: rgba(148, 163, 184, 0.26);
     border-radius: 9999px;
     min-width: 56px;
     min-height: 4px;
     margin-bottom: 6px;
 }
 .badge-active {
-    background-color: rgba(16, 185, 129, 0.16);
+    background-color: rgba(16, 185, 129, 0.15);
     color: #6ee7b7;
     border: 1px solid rgba(52, 211, 153, 0.28);
     border-radius: 9999px;
@@ -179,7 +186,7 @@ scrolledwindow, viewport, clamp {
     font-weight: 700;
 }
 .badge-standby {
-    background-color: rgba(245, 158, 11, 0.16);
+    background-color: rgba(245, 158, 11, 0.15);
     color: #fcd34d;
     border: 1px solid rgba(251, 191, 36, 0.28);
     border-radius: 9999px;
@@ -189,7 +196,7 @@ scrolledwindow, viewport, clamp {
 }
 .badge-disabled {
     background-color: rgba(148, 163, 184, 0.12);
-    color: #cbd5e1;
+    color: #94a3b8;
     border-radius: 9999px;
     padding: 3px 10px;
     font-size: 11px;
@@ -198,25 +205,26 @@ scrolledwindow, viewport, clamp {
     border-radius: 9999px;
     padding: 6px 14px;
     font-weight: 600;
-    background: rgba(255, 255, 255, 0.10);
-    border: 1px solid rgba(255, 255, 255, 0.20);
-    color: #f8fafc;
+    background: rgba(125, 211, 252, 0.12);
+    border: 1px solid rgba(125, 211, 252, 0.24);
+    color: #d1dce8;
     background-image: none;
 }
 .pill-btn:hover, button.suggested-action:hover {
-    background: rgba(255, 255, 255, 0.18);
+    background: rgba(125, 211, 252, 0.22);
+    color: #e2e8f0;
 }
 .profile-pill {
     border-radius: 9999px;
     padding: 6px 13px;
     font-weight: 600;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    color: #e2e8f0;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    color: #cbd5e1;
 }
 .profile-pill:hover {
-    background: rgba(255, 255, 255, 0.14);
-    color: #ffffff;
+    background: rgba(255, 255, 255, 0.12);
+    color: #e2e8f0;
 }
 .seg-pill {
     border-radius: 10px;
@@ -224,17 +232,17 @@ scrolledwindow, viewport, clamp {
     font-size: 11.5px;
     font-weight: 600;
     background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.10);
-    color: #94a3b8;
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    color: #8896a8;
 }
 .seg-pill:hover {
-    background: rgba(255, 255, 255, 0.11);
-    color: #f8fafc;
+    background: rgba(255, 255, 255, 0.10);
+    color: #cbd5e1;
 }
 .seg-pill:checked {
-    background: rgba(125, 211, 252, 0.16);
-    border: 1px solid rgba(125, 211, 252, 0.36);
-    color: #f8fafc;
+    background: rgba(125, 211, 252, 0.15);
+    border: 1px solid rgba(125, 211, 252, 0.34);
+    color: #dbe6f2;
 }
 """
 
@@ -727,6 +735,9 @@ class MainWindow(Adw.ApplicationWindow):
         sys_card = self._card('Kernel, Media & Network Tunings')
         for key, k_label in [
             ('gnome_profile', 'Desktop Power Profile'),
+            ('rapl_caps', 'RAPL PL1 / PL2 Envelope'),
+            ('cpu_max_freq', 'CPU Max Frequency Cap'),
+            ('uncore_range', 'Uncore Mesh Range'),
             ('vaapi', 'Video Acceleration (VA-API)'),
             ('net_opt', 'TCP Congestion Control'),
             ('zram', 'Compressed Swap (ZRAM)'),
@@ -805,6 +816,17 @@ class MainWindow(Adw.ApplicationWindow):
         r_cell, self.lenovo_cell_lbl = self._kv_row('Battery Cell & EC', '—')
         oem_card.append(r_cell)
 
+        act_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, margin_top=6)
+        drop_btn = Gtk.Button(label='Drop RAM Caches', hexpand=True)
+        drop_btn.add_css_class('profile-pill')
+        drop_btn.connect('clicked', lambda *_: self._run_quick_helper('drop-caches', 'RAM caches dropped'))
+        sync_btn = Gtk.Button(label='Sync Power Policy', hexpand=True)
+        sync_btn.add_css_class('profile-pill')
+        sync_btn.connect('clicked', lambda *_: self._run_quick_helper('apply', 'Power policy re-synced'))
+        act_bar.append(drop_btn)
+        act_bar.append(sync_btn)
+        oem_card.append(act_bar)
+
         bot_grid.attach(sys_card, 0, 0, 1, 1)
         bot_grid.attach(oem_card, 1, 0, 1, 1)
         root.append(bot_grid)
@@ -818,11 +840,21 @@ class MainWindow(Adw.ApplicationWindow):
         bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         info = Gtk.Label(label='Identifies wakeups preventing deep C-states and devices stuck active.', xalign=0.0, hexpand=True)
         info.add_css_class('section-sub')
+        auto_lbl = Gtk.Label(label='Live (3s)')
+        auto_lbl.add_css_class('kv-key')
+        self.blame_auto_sw = Gtk.Switch(valign=Gtk.Align.CENTER)
+        self.blame_auto_sw.connect('notify::active', self._toggle_blame_auto)
+        resume_all_btn = Gtk.Button(label='Resume All')
+        resume_all_btn.add_css_class('profile-pill')
+        resume_all_btn.connect('clicked', lambda *_: self._resume_all_paused())
         sample_btn = Gtk.Button(label='Sample Now (250ms)')
         sample_btn.add_css_class('suggested-action')
         sample_btn.add_css_class('pill-btn')
         sample_btn.connect('clicked', lambda *_: self._run_blame_async())
         bar.append(info)
+        bar.append(auto_lbl)
+        bar.append(self.blame_auto_sw)
+        bar.append(resume_all_btn)
         bar.append(sample_btn)
         top_card.append(bar)
         root.append(top_card)
@@ -918,6 +950,10 @@ class MainWindow(Adw.ApplicationWindow):
             ('usb_autosuspend', 'USB Suspend', ['system', 'auto']),
             ('audio_powersave', 'Audio Save', ['system', 'on', 'off']),
             ('hwp_dynamic_boost', 'HWP Boost', ['system', 'on', 'off']),
+            ('rapl_pl1_w', 'RAPL PL1 Cap (W)', ['system', '10', '12', '15', '20', '28', '38', '48']),
+            ('rapl_pl2_w', 'RAPL PL2 Burst (W)', ['system', '18', '20', '25', '35', '52', '65']),
+            ('igpu_max_mhz', 'iGPU Max Clock (MHz)', ['system', '800', '1000', '1200', '1600', '2350']),
+            ('uncore_max_ghz', 'Uncore Max (GHz)', ['system', '1.8', '2.0', '2.6', '3.4', '3.8', '4.0']),
         ]:
             row, dd = self._combo_ctrl(title, opts, str(s.get(key, 'system')))
             controls[key] = dd
@@ -984,6 +1020,31 @@ class MainWindow(Adw.ApplicationWindow):
         dim_row.append(dl)
         dim_row.append(self.oled_dim_spin)
         left.append(dim_row)
+
+        # Panel Brightness live slider + OLED Shader toggle
+        br_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        br_box.add_css_class('ctrl-row')
+        br_lbl = Gtk.Label(label='Panel Brightness (%)', xalign=0.0)
+        br_lbl.add_css_class('kv-val')
+        self.disp_bright_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 5, 100, 1)
+        self.disp_bright_scale.set_hexpand(True)
+        self.disp_bright_scale.set_draw_value(True)
+        self.disp_bright_scale.set_value(self._read_bright_pct())
+        self.disp_bright_scale.connect('value-changed', self._on_disp_bright_changed)
+        br_box.append(br_lbl)
+        br_box.append(self.disp_bright_scale)
+        left.append(br_box)
+
+        shader_on = self._is_oled_shader_active()
+        r_sh, self.oled_shader_sw = self._switch_ctrl(
+            'OLED Eye-Comfort Shader (Hyprland)',
+            'Warm white glare guard + true 0.000 black floor',
+            shader_on,
+            lambda sw, _: self._toggle_oled_shader(sw.get_active()),
+        )
+        left.append(r_sh)
+        r_spec, self.disp_spec_lbl = self._kv_row('Active Panel Format', self._read_panel_spec())
+        left.append(r_spec)
 
         right = self._card('ST VL53L1 ToF Human Presence Tuning', 'Hardware HID infrared proximity sensor')
         r_srv, self.presence_service_sw = self._switch_ctrl(
@@ -1052,8 +1113,16 @@ class MainWindow(Adw.ApplicationWindow):
             row._unit = unit
             row._user = user
             row._val_lbl = vl
+            rbtn = Gtk.Button(label='↻')
+            rbtn.add_css_class('profile-pill')
+            rbtn.set_tooltip_text(f'Restart {unit}')
+            rbtn.connect('clicked', lambda _b, u=unit, usr=user: self._restart_service(u, usr))
+            row.append(rbtn)
             svc_card.append(row)
             self.diag_rows.append(row)
+
+        r_kern, self.diag_kern_lbl = self._kv_row('Kernel & ZRAM', '—')
+        svc_card.append(r_kern)
 
         reset_btn = Gtk.Button(label='Reset All Settings to Recommended Defaults', margin_top=10)
         reset_btn.add_css_class('destructive-action')
@@ -1318,6 +1387,9 @@ class MainWindow(Adw.ApplicationWindow):
                     'mode': 'Battery (Discharging)' if s['mode'] == 'battery' else 'AC Power (Mains)',
                     'charger_pd': pd.get('label', '—'),
                     'cpu_topology': s.get('cpu_topology', 'Dynamic Online'),
+                    'rapl_caps': s.get('rapl_caps', '—'),
+                    'cpu_max_freq': s.get('cpu_max_freq', '—'),
+                    'uncore_range': s.get('uncore_range', '—'),
                     'refresh_rate': s.get('refresh_rate', '—'),
                     'gnome_profile': s['gnome_profile'] or '—',
                     'turbo': 'Enabled' if s['turbo'] else ('Disabled' if s['turbo'] is not None else '—'),
@@ -1328,6 +1400,8 @@ class MainWindow(Adw.ApplicationWindow):
                     'net_opt': s.get('net_opt', '—'),
                     'zram': s.get('zram', '—'),
                 }
+                if hasattr(self, 'diag_kern_lbl'):
+                    self.diag_kern_lbl.set_label(f"{s.get('kernel_ver', '—')}  •  {s.get('zram', '—')}")
                 for key, value in values.items():
                     if key in self.rows:
                         self.rows[key].set_label(value)
@@ -1417,6 +1491,100 @@ class MainWindow(Adw.ApplicationWindow):
     def _refresh_doctor_audit(self) -> None:
         self._last_doctor_at = 0.0
         self.refresh_status()
+
+    def _run_quick_helper(self, action: str, done_msg: str) -> None:
+        def _w():
+            helper = pathlib.Path('/usr/local/lib/ff-power-manager/ff-power-helper')
+            if helper.exists() and os.geteuid() != 0:
+                _run_helper([action])
+            elif action == 'apply':
+                apply_policy('battery' if on_battery_from_sysfs() else 'ac')
+            GLib.idle_add(self.refresh_status)
+            GLib.idle_add(self.toast, f'✓ {done_msg}')
+        threading.Thread(target=_w, daemon=True).start()
+
+    def _toggle_blame_auto(self, sw, _pspec) -> None:
+        if getattr(self, '_blame_timer', 0):
+            GLib.source_remove(self._blame_timer)
+            self._blame_timer = 0
+        if sw.get_active():
+            self._run_blame_async()
+            def _tick() -> bool:
+                if not getattr(self, 'blame_auto_sw', None) or not self.blame_auto_sw.get_active():
+                    self._blame_timer = 0
+                    return False
+                self._run_blame_async()
+                return True
+            self._blame_timer = GLib.timeout_add(3000, _tick)
+
+    def _resume_all_paused(self) -> None:
+        if not self._paused_pids:
+            self.toast('No frozen processes')
+            return
+        for pid, pname in list(self._paused_pids.items()):
+            throttle_process(pid, action='resume')
+            self._paused_pids.pop(pid, None)
+        self._rebuild_paused_pills()
+        self._run_blame_async()
+        self.toast('▶ Resumed all frozen processes')
+
+    def _read_bright_pct(self) -> float:
+        try:
+            cur = int(open('/sys/class/backlight/intel_backlight/brightness').read().strip())
+            mx = max(1, int(open('/sys/class/backlight/intel_backlight/max_brightness').read().strip()))
+            return round(cur * 100.0 / mx, 0)
+        except Exception:
+            return 50.0
+
+    def _on_disp_bright_changed(self, sc: Gtk.Scale) -> None:
+        pct = int(round(sc.get_value()))
+        try:
+            mx = max(1, int(open('/sys/class/backlight/intel_backlight/max_brightness').read().strip()))
+            val = max(5, min(mx, int(round(mx * pct / 100.0))))
+            subprocess.Popen(['brightnessctl', '-d', 'intel_backlight', 'set', str(val)],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+
+    def _is_oled_shader_active(self) -> bool:
+        try:
+            out = subprocess.check_output(['hyprctl', 'getoption', 'decoration:screen_shader'], text=True, timeout=1.0)
+            return 'oled-punch.glsl' in out
+        except Exception:
+            return False
+
+    def _toggle_oled_shader(self, enabled: bool) -> None:
+        val = '/home/furkan/.config/hypr/oled-punch.glsl' if enabled else '[[EMPTY]]'
+        subprocess.Popen(['hyprctl', 'keyword', 'decoration:screen_shader', val],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.toast(f"✓ OLED Eye-Comfort Shader {'enabled' if enabled else 'disabled'}")
+
+    def _read_panel_spec(self) -> str:
+        try:
+            out = subprocess.check_output(['hyprctl', 'monitors', '-j'], text=True, timeout=1.0)
+            m = json.loads(out)[0]
+            return f"{m.get('width')}x{m.get('height')}@{m.get('refreshRate', 120):.0f}Hz • {m.get('currentFormat', '10-bit')}"
+        except Exception:
+            return current_refresh_rate()
+
+    def _restart_service(self, unit: str, user: bool) -> None:
+        def _w():
+            if user:
+                subprocess.run(['/usr/bin/systemctl', '--user', 'restart', unit], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            else:
+                helper = pathlib.Path('/usr/local/lib/ff-power-manager/ff-power-helper')
+                if helper.exists() and os.geteuid() != 0:
+                    if unit == SYSTEM_SENSOR:
+                        _run_helper(['sensor-service', 'restart'])
+                    elif unit == AUTOBOOST_SERVICE:
+                        _run_helper(['autoboost-service', 'restart'])
+                    else:
+                        _run_helper(['apply'])
+                else:
+                    subprocess.run(['/usr/bin/systemctl', 'restart', unit], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            GLib.idle_add(self.refresh_status)
+            GLib.idle_add(self.toast, f'↻ Restarted {unit}')
+        threading.Thread(target=_w, daemon=True).start()
 
     def _set_lenovo_val(self, feat: str, val: str) -> None:
         if self._lenovo_syncing:
