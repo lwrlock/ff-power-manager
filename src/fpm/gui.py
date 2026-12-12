@@ -74,19 +74,19 @@ scrolledwindow, viewport, clamp {
     background: transparent;
 }
 .bento-card {
-    background: rgba(6, 7, 10, 0.82);
+    background: rgba(5, 7, 13, 0.76);
     border: 1px solid rgba(255, 255, 255, 0.09);
     border-radius: 16px;
     padding: 16px 18px;
 }
 .bento-card-accent {
-    background: rgba(10, 12, 17, 0.86);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(8, 11, 20, 0.80);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 16px;
     padding: 16px 18px;
 }
 .hero-card {
-    background: rgba(6, 7, 10, 0.84);
+    background: rgba(5, 7, 13, 0.78);
     border: 1px solid rgba(255, 255, 255, 0.10);
     border-radius: 14px;
     padding: 14px 16px;
@@ -217,6 +217,24 @@ scrolledwindow, viewport, clamp {
 .profile-pill:hover {
     background: rgba(255, 255, 255, 0.14);
     color: #ffffff;
+}
+.seg-pill {
+    border-radius: 10px;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    color: #94a3b8;
+}
+.seg-pill:hover {
+    background: rgba(255, 255, 255, 0.11);
+    color: #f8fafc;
+}
+.seg-pill:checked {
+    background: rgba(125, 211, 252, 0.16);
+    border: 1px solid rgba(125, 211, 252, 0.36);
+    color: #f8fafc;
 }
 """
 
@@ -717,10 +735,59 @@ class MainWindow(Adw.ApplicationWindow):
             self.rows[key] = vl
             sys_card.append(r)
 
-        oem_card = self._card('Charge Protection & Hardware Switches')
+        oem_card = self._card('Lenovo IdeaPad Hardware Suite', 'EC Thermal Mode, Charge Control, Camera Cut-Off & Keyboard LEDs')
+
+        # ACPI Thermal / EC Mode segmented bar (Lenovo Vantage style)
+        acpi_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        acpi_row.add_css_class('ctrl-row')
+        acpi_lbl = Gtk.Label(label='EC Thermal Mode', xalign=0.0, hexpand=True)
+        acpi_lbl.add_css_class('kv-val')
+        acpi_row.append(acpi_lbl)
+        self.lenovo_prof_btns = {}
+        prof_grp = None
+        for p_key, p_lbl in [('low-power', 'Battery Saver'), ('balanced', 'Intelligent'), ('performance', 'Extreme Perf')]:
+            tb = Gtk.ToggleButton(label=p_lbl)
+            tb.add_css_class('seg-pill')
+            if prof_grp is None:
+                prof_grp = tb
+            else:
+                tb.set_group(prof_grp)
+            tb.connect('toggled', lambda btn, pk=p_key: btn.get_active() and self._set_lenovo_val('platform_profile', pk))
+            self.lenovo_prof_btns[p_key] = tb
+            acpi_row.append(tb)
+        oem_card.append(acpi_row)
+
+        # Keyboard Backlight segmented bar
+        kbd_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        kbd_row.add_css_class('ctrl-row')
+        kbd_lbl = Gtk.Label(label='Keyboard Backlight', xalign=0.0, hexpand=True)
+        kbd_lbl.add_css_class('kv-val')
+        kbd_row.append(kbd_lbl)
+        self.lenovo_kbd_btns = {}
+        kbd_grp = None
+        for k_val, k_lbl in [(0, 'Off'), (1, 'Low'), (2, 'High')]:
+            tb = Gtk.ToggleButton(label=k_lbl)
+            tb.add_css_class('seg-pill')
+            if kbd_grp is None:
+                kbd_grp = tb
+            else:
+                tb.set_group(kbd_grp)
+            tb.connect('toggled', lambda btn, kv=k_val: btn.get_active() and self._set_lenovo_val('kbd_backlight', str(kv)))
+            self.lenovo_kbd_btns[k_val] = tb
+            kbd_row.append(tb)
+        oem_card.append(kbd_row)
+
         r_cm, self.lenovo_cm_sw = self._switch_ctrl(
-            '80% Battery Conservation', 'Stops charging at 80% on AC', False,
+            '80% Battery Conservation', 'Stops charging at 80% on AC (Long Life)', False,
             lambda sw, _: self._toggle_lenovo('conservation_mode', sw.get_active()),
+        )
+        r_rc, self.lenovo_rc_sw = self._switch_ctrl(
+            'Rapid Charge', 'Fast AC charging profile (disables 80% cap)', False,
+            lambda sw, _: self._toggle_lenovo('rapid_charge', sw.get_active()),
+        )
+        r_cam, self.lenovo_cam_sw = self._switch_ctrl(
+            'Camera Hardware Power', 'EC webcam power switch (OFF = privacy cut-off)', True,
+            lambda sw, _: self._toggle_lenovo('camera_power', sw.get_active()),
         )
         r_fn, self.lenovo_fn_sw = self._switch_ctrl(
             'Fn-Lock Keys', 'Primary media/hotkey row', False,
@@ -731,8 +798,12 @@ class MainWindow(Adw.ApplicationWindow):
             lambda sw, _: self._toggle_lenovo('usb_charging', sw.get_active()),
         )
         oem_card.append(r_cm)
+        oem_card.append(r_rc)
+        oem_card.append(r_cam)
         oem_card.append(r_fn)
         oem_card.append(r_usb)
+        r_cell, self.lenovo_cell_lbl = self._kv_row('Battery Cell & EC', '—')
+        oem_card.append(r_cell)
 
         bot_grid.attach(sys_card, 0, 0, 1, 1)
         bot_grid.attach(oem_card, 1, 0, 1, 1)
@@ -1287,11 +1358,29 @@ class MainWindow(Adw.ApplicationWindow):
                     self._lenovo_syncing = True
                     if lenovo.get('conservation_mode') is not None:
                         self.lenovo_cm_sw.set_active(bool(lenovo['conservation_mode']))
+                    if lenovo.get('rapid_charge') is not None:
+                        self.lenovo_rc_sw.set_active(bool(lenovo['rapid_charge']))
+                    if lenovo.get('camera_power') is not None:
+                        self.lenovo_cam_sw.set_active(bool(lenovo['camera_power']))
                     if lenovo.get('fn_lock') is not None:
                         self.lenovo_fn_sw.set_active(bool(lenovo['fn_lock']))
                     if lenovo.get('usb_charging') is not None:
                         self.lenovo_usb_sw.set_active(bool(lenovo['usb_charging']))
+                    pp = lenovo.get('platform_profile')
+                    if pp in getattr(self, 'lenovo_prof_btns', {}):
+                        self.lenovo_prof_btns[pp].set_active(True)
+                    kb = lenovo.get('kbd_backlight')
+                    if kb in getattr(self, 'lenovo_kbd_btns', {}):
+                        self.lenovo_kbd_btns[kb].set_active(True)
                     self._lenovo_syncing = False
+                if hasattr(self, 'lenovo_cell_lbl'):
+                    h = s.get('battery_health', {}) or {}
+                    mfg = h.get('manufacturer', '—')
+                    mdl = h.get('model_name', '—')
+                    cyc = h.get('cycle_count', '—')
+                    f_wh = h.get('energy_full_wh', 0)
+                    d_wh = h.get('energy_design_wh', 0)
+                    self.lenovo_cell_lbl.set_label(f"{mfg} {mdl}  •  {cyc} Cycles  •  {f_wh}/{d_wh} Wh")
 
                 for row, active_flag in svc_states:
                     row._val_lbl.set_label('Running' if active_flag else 'Stopped')
@@ -1328,6 +1417,16 @@ class MainWindow(Adw.ApplicationWindow):
     def _refresh_doctor_audit(self) -> None:
         self._last_doctor_at = 0.0
         self.refresh_status()
+
+    def _set_lenovo_val(self, feat: str, val: str) -> None:
+        if self._lenovo_syncing:
+            return
+        threading.Thread(target=lambda: (
+            _run_helper(['set-lenovo', feat, val]) if (pathlib.Path('/usr/local/lib/ff-power-manager/ff-power-helper').exists() and os.geteuid() != 0)
+            else set_lenovo_feature(feat, val),
+            GLib.idle_add(self.refresh_status),
+        ), daemon=True).start()
+        self.toast(f"✓ {feat.replace('_', ' ').title()} → {val}")
 
     def _toggle_lenovo(self, feat: str, active: bool) -> None:
         if self._lenovo_syncing:

@@ -1244,6 +1244,9 @@ def get_lenovo_features() -> dict:
     res = {
         'supported': LENOVO_VPC_PATH.exists(),
         'conservation_mode': None,
+        'rapid_charge': None,
+        'camera_power': None,
+        'kbd_backlight': None,
         'fn_lock': None,
         'usb_charging': None,
         'platform_profile': None,
@@ -1255,6 +1258,18 @@ def get_lenovo_features() -> dict:
         res['fn_lock'] = (fl == '1') if fl else False
         uc = read_text(LENOVO_VPC_PATH / 'usb_charging')
         res['usb_charging'] = (uc == '1') if uc else False
+        cam = read_text(LENOVO_VPC_PATH / 'camera_power')
+        if cam is not None:
+            res['camera_power'] = (cam == '1')
+    ct_raw = read_text('/sys/class/power_supply/BAT1/charge_types')
+    if ct_raw:
+        res['rapid_charge'] = ('[Fast]' in ct_raw)
+    kbd_raw = read_text('/sys/class/leds/platform::kbd_backlight/brightness')
+    if kbd_raw is not None:
+        try:
+            res['kbd_backlight'] = int(kbd_raw)
+        except ValueError:
+            pass
     if PLATFORM_PROFILE_PATH.exists():
         res['platform_profile'] = read_text(PLATFORM_PROFILE_PATH)
     return res
@@ -1268,6 +1283,24 @@ def set_lenovo_feature(name: str, value: bool | str | int) -> bool:
             return write_if_changed(node, '1' if on else '0')
         for bat_thresh in sorted(glob.glob('/sys/class/power_supply/BAT*/charge_control_end_threshold')):
             return write_if_changed(bat_thresh, '80' if on else '100')
+        return False
+    elif name == 'rapid_charge':
+        on = value in (True, 1, '1', 'on')
+        cm_node = LENOVO_VPC_PATH / 'conservation_mode'
+        if on and cm_node.exists() and read_text(cm_node) == '1':
+            write_if_changed(cm_node, '0')
+        ct_node = pathlib.Path('/sys/class/power_supply/BAT1/charge_types')
+        if ct_node.exists():
+            return write_if_changed(ct_node, 'Fast' if on else 'Standard')
+        return False
+    elif name == 'camera_power':
+        node = LENOVO_VPC_PATH / 'camera_power'
+        val = '1' if value in (True, 1, '1', 'on') else '0'
+        return write_if_changed(node, val)
+    elif name == 'kbd_backlight':
+        node = pathlib.Path('/sys/class/leds/platform::kbd_backlight/brightness')
+        if node.exists() and str(value) in ('0', '1', '2'):
+            return write_if_changed(node, str(value))
         return False
     elif name == 'fn_lock':
         node = LENOVO_VPC_PATH / 'fn_lock'

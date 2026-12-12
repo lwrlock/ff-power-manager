@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import random
+import time
 
 import cairo
 import gi
@@ -9,7 +10,7 @@ import gi
 gi.require_version('Gdk', '4.0')
 gi.require_version('Gtk', '4.0')
 gi.require_version('Graphene', '1.0')
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Gdk, GLib, Graphene, Gtk
 
 
 def _surface_to_texture(surf: cairo.ImageSurface) -> Gdk.Texture:
@@ -20,17 +21,65 @@ def _surface_to_texture(surf: cairo.ImageSurface) -> Gdk.Texture:
     return Gdk.MemoryTexture.new(surf.get_width(), surf.get_height(), fmt, raw, surf.get_stride())
 
 
+def _rect(x: float, y: float, w: float, h: float) -> Graphene.Rect:
+    r = Graphene.Rect()
+    r.init(float(x), float(y), float(w), float(h))
+    return r
+
+
+class _ParallaxStarLayer(Gtk.Widget):
+    """GPU-composited parallax moving starfield (0 per-frame Cairo CPU work)."""
+
+    TILE = 720
+
+    def __init__(self, layers: list[tuple[Gdk.Texture, float, float, float]]) -> None:
+        super().__init__()
+        self._layers = layers  # (texture, vx_px_s, vy_px_s, twinkle_freq)
+        self._t = 0.0
+        self.set_can_target(False)
+        self.set_hexpand(True)
+        self.set_vexpand(True)
+
+    def advance(self, dt: float) -> None:
+        self._t += dt
+        self.queue_draw()
+
+    def do_snapshot(self, snapshot: Gtk.Snapshot) -> None:
+        w = float(self.get_width())
+        h = float(self.get_height())
+        if w <= 0 or h <= 0:
+            return
+        tile = float(self.TILE)
+        t = self._t
+        for tex, vx, vy, tw_f in self._layers:
+            ox = (t * vx) % tile
+            oy = (t * vy) % tile
+            if tw_f > 0.0:
+                op = 0.78 + 0.22 * math.sin(t * tw_f)
+                snapshot.push_opacity(op)
+            x0 = -tile + ox
+            while x0 < w:
+                y0 = -tile + oy
+                while y0 < h:
+                    snapshot.append_texture(tex, _rect(x0, y0, tile, tile))
+                    y0 += tile
+                x0 += tile
+            if tw_f > 0.0:
+                snapshot.pop()
+
+
 class CosmicBackdrop(Gtk.Overlay):
-    """True-black OLED night-sky backdrop with restrained pinpoint stars (0% idle CPU)."""
+    """Very dark OLED deep-space backdrop with crisp parallax drifting stars."""
 
     def __init__(self) -> None:
         super().__init__()
         self.set_hexpand(True)
         self.set_vexpand(True)
         self._enabled = True
+        self._timer_id = 0
+        self._last_ts = time.monotonic()
 
-        self._stars = self._init_stars(115, seed=20261212)
-        bg_surf = self._bake_starfield_surface(1600, 1000)
+        bg_surf = self._bake_deep_sky_surface(1600, 1000)
         self._bg_pic = Gtk.Picture.new_for_paintable(_surface_to_texture(bg_surf))
         self._bg_pic.set_can_shrink(True)
         self._bg_pic.set_keep_aspect_ratio(False)
@@ -39,72 +88,133 @@ class CosmicBackdrop(Gtk.Overlay):
         self._bg_pic.set_vexpand(True)
         self.set_child(self._bg_pic)
 
+        tile = _ParallaxStarLayer.TILE
+        far_tex = self._bake_star_tile(tile, count=95, r_range=(0.65, 1.05), a_range=(0.28, 0.52), glints=0, seed=101)
+        mid_tex = self._bake_star_tile(tile, count=52, r_range=(1.05, 1.55), a_range=(0.55, 0.82), glints=4, seed=202)
+        near_tex = self._bake_star_tile(tile, count=18, r_range=(1.35, 1.95), a_range=(0.76, 0.96), glints=8, seed=303)
+
+        self._star_widget = _ParallaxStarLayer([
+            (far_tex, 3.2, -1.2, 0.0),
+            (mid_tex, 7.0, -2.6, 0.0),
+            (near_tex, 12.5, -4.4, 1.8),
+        ])
+        self.add_overlay(self._star_widget)
+        self.set_measure_overlay(self._star_widget, False)
+        self.connect('map', self._on_map)
+        self.connect('unmap', self._on_unmap)
+        self._start_anim()
+
+    def _on_map(self, *_args) -> None:
+        self._start_anim()
+
+    def _on_unmap(self, *_args) -> None:
+        self._stop_anim()
+
+    def _start_anim(self) -> None:
+        if self._enabled and self._timer_id == 0:
+            self._last_ts = time.monotonic()
+            self._timer_id = GLib.timeout_add(42, self._tick)  # ~24fps silky drift, <0.3% CPU
+
+    def _stop_anim(self) -> None:
+        if self._timer_id:
+            GLib.source_remove(self._timer_id)
+            self._timer_id = 0
+
+    def _tick(self) -> bool:
+        if not self._enabled:
+            self._timer_id = 0
+            return False
+        now = time.monotonic()
+        dt = min(0.1, max(0.0, now - self._last_ts))
+        self._last_ts = now
+        self._star_widget.advance(dt)
+        return True
+
     def notify_scroll(self) -> None:
-        # Static VRAM texture keeps scrolling 120Hz lock with zero CPU redraws.
         pass
 
     def set_enabled(self, enabled: bool) -> None:
         self._enabled = bool(enabled)
         self._bg_pic.set_visible(self._enabled)
+        self._star_widget.set_visible(self._enabled)
+        if self._enabled:
+            self._start_anim()
+        else:
+            self._stop_anim()
 
     def is_enabled(self) -> bool:
         return self._enabled
 
     @staticmethod
-    def _init_stars(count: int, seed: int = 20261212) -> list[dict]:
-        rng = random.Random(seed)
-        palette = [
-            (0.97, 0.98, 1.00),  # crisp pure white
-            (0.86, 0.92, 0.98),  # cool starlight
-            (0.76, 0.88, 0.98),  # faint ice
-            (0.94, 0.94, 0.90),  # soft warm ivory
-        ]
-        stars = []
-        for _ in range(count):
-            r_color, g_color, b_color = rng.choice(palette)
-            is_accent = rng.random() < 0.10
-            stars.append({
-                'x': rng.random(),
-                'y': rng.random(),
-                'r': rng.uniform(0.95, 1.35) if is_accent else rng.uniform(0.50, 0.95),
-                'alpha': rng.uniform(0.36, 0.56) if is_accent else rng.uniform(0.12, 0.34),
-                'color': (r_color, g_color, b_color),
-                'twinkle': is_accent,
-            })
-        return stars
+    def _bake_deep_sky_surface(w: int, h: int) -> cairo.ImageSurface:
+        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+        cr = cairo.Context(surf)
+        # True OLED pitch-black edges with a very dark abyssal space gradient center
+        cr.set_source_rgb(0.0, 0.0, 0.0)
+        cr.paint()
 
-    @classmethod
-    def _draw_sky(cls, cr: cairo.Context, w: float, h: float) -> None:
-        # True #000000 OLED floor with ultra-faint zenith depth only at top edge
-        bg = cairo.LinearGradient(0, 0, 0, h)
-        bg.add_color_stop_rgba(0.0, 0.008, 0.011, 0.020, 1.0)
-        bg.add_color_stop_rgba(0.35, 0.002, 0.003, 0.006, 1.0)
-        bg.add_color_stop_rgba(1.0, 0.000, 0.000, 0.000, 1.0)
-        cr.set_source(bg)
+        void_glow = cairo.RadialGradient(w * 0.52, h * 0.42, 20.0, w * 0.52, h * 0.42, w * 0.62)
+        void_glow.add_color_stop_rgba(0.0, 0.022, 0.032, 0.078, 1.0)
+        void_glow.add_color_stop_rgba(0.45, 0.010, 0.014, 0.038, 1.0)
+        void_glow.add_color_stop_rgba(1.0, 0.000, 0.000, 0.000, 1.0)
+        cr.set_source(void_glow)
         cr.rectangle(0, 0, w, h)
         cr.fill()
 
-    def _bake_starfield_surface(self, w: int, h: int) -> cairo.ImageSurface:
-        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+        # Subtle cool cosmic dust band (kept extremely dark for true OLED feel)
+        neb = cairo.RadialGradient(w * 0.25, h * 0.22, 10.0, w * 0.25, h * 0.22, w * 0.35)
+        neb.add_color_stop_rgba(0.0, 0.020, 0.045, 0.095, 0.35)
+        neb.add_color_stop_rgba(1.0, 0.000, 0.000, 0.000, 0.00)
+        cr.set_source(neb)
+        cr.rectangle(0, 0, w, h)
+        cr.fill()
+        return surf
+
+    @staticmethod
+    def _bake_star_tile(
+        size: int,
+        count: int,
+        r_range: tuple[float, float],
+        a_range: tuple[float, float],
+        glints: int,
+        seed: int,
+    ) -> Gdk.Texture:
+        rng = random.Random(seed)
+        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
         cr = cairo.Context(surf)
-        self._draw_sky(cr, float(w), float(h))
-        for s in self._stars:
-            r, g, b = s['color']
-            sx, sy = s['x'] * w, s['y'] * h
-            if s['twinkle']:
-                # Subtle 4-point pinpoint glint (no blurry halo)
-                cr.set_source_rgba(r, g, b, s['alpha'] * 0.35)
-                cr.set_line_width(0.8)
-                arm = s['r'] * 3.0
+        palette = [
+            (0.98, 0.99, 1.00),  # pure crisp white
+            (0.84, 0.93, 1.00),  # crisp starlight blue-white
+            (0.96, 0.94, 0.88),  # warm starlight ivory
+            (0.75, 0.88, 1.00),  # faint ice
+        ]
+        for idx in range(count):
+            sx = rng.uniform(8.0, size - 8.0)
+            sy = rng.uniform(8.0, size - 8.0)
+            rad = rng.uniform(*r_range)
+            alp = rng.uniform(*a_range)
+            r, g, b = rng.choice(palette)
+            if idx < glints:
+                # Crisp subtle 4-point starlight cross + soft core
+                glow = cairo.RadialGradient(sx, sy, 0.0, sx, sy, rad * 4.0)
+                glow.add_color_stop_rgba(0.0, r, g, b, alp * 0.40)
+                glow.add_color_stop_rgba(1.0, r, g, b, 0.0)
+                cr.set_source(glow)
+                cr.arc(sx, sy, rad * 4.0, 0, math.tau)
+                cr.fill()
+
+                cr.set_source_rgba(r, g, b, alp * 0.55)
+                cr.set_line_width(0.85)
+                arm = rad * 4.2
                 cr.move_to(sx - arm, sy)
                 cr.line_to(sx + arm, sy)
                 cr.move_to(sx, sy - arm)
                 cr.line_to(sx, sy + arm)
                 cr.stroke()
-            cr.set_source_rgba(r, g, b, s['alpha'])
-            cr.arc(sx, sy, s['r'], 0, math.tau)
+            cr.set_source_rgba(r, g, b, alp)
+            cr.arc(sx, sy, rad, 0, math.tau)
             cr.fill()
-        return surf
+        return _surface_to_texture(surf)
 
 
 class TelemetrySparklineChart(Gtk.DrawingArea):

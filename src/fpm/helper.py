@@ -163,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
         from .core import set_lenovo_feature
         feat = args[1] if len(args) > 1 else "conservation_mode"
         val = args[2] if len(args) > 2 else "1"
-        if feat not in ("conservation_mode", "fn_lock", "usb_charging", "platform_profile"):
+        if feat not in ("conservation_mode", "rapid_charge", "camera_power", "kbd_backlight", "fn_lock", "usb_charging", "platform_profile"):
             sys.stderr.write(f"Invalid hardware feature: {feat}\n")
             return 2
         success = set_lenovo_feature(feat, val)
