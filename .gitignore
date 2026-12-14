@@ -20,3 +20,4 @@ ff-tui
 test_native
 *.o
 .pytest_cache/
+graphify-out/
