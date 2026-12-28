@@ -140,6 +140,18 @@ PRESETS = {
             'audio_powersave': 'on',
             'hwp_dynamic_boost': 'off',
         },
+        'macbook_cool': {
+            'gnome_profile': 'power-saver',
+            'epp': 'power',
+            'turbo': False,
+            'wifi_power_save': False,
+            'nvme_runtime_pm': 'auto',
+            'gpu_runtime_pm': 'auto',
+            'pcie_aspm': 'powersupersave',
+            'usb_autosuspend': 'auto',
+            'audio_powersave': 'on',
+            'hwp_dynamic_boost': 'off',
+        },
     },
 }
 

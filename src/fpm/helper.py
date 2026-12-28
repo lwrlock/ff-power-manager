@@ -48,6 +48,13 @@ def cmd_apply(mode: str | None = None) -> int:
         apply('ac', cfg)
         sys.stdout.write("Applied profile: cool_quiet\n")
         return 0
+    elif mode in ('macbook_cool', 'silent_cool'):
+        from .core import apply, load_config, PRESETS
+        cfg = load_config()
+        cfg['ac'].update(PRESETS['ac']['macbook_cool'])
+        apply('ac', cfg)
+        sys.stdout.write("Applied profile: macbook_cool\n")
+        return 0
     elif mode in ('responsive', 'responsive_battery'):
         from .core import apply, load_config, PRESETS
         cfg = load_config()
